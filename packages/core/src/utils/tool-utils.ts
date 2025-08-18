@@ -36,7 +36,7 @@ export function doesToolInvocationMatch(
     }
 
     // For tools with a single parameter (like ShellTool), we can reliably match.
-    const paramvals = Object.values(invocation.params);
+    const paramVals = Object.values(invocation.params);
     if (paramVals.length === 1) {
       const argValue = String(paramVals[0]);
       if (argValue.startsWith(argPattern)) {
