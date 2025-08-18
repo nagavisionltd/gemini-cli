@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
+import { getOauthClient, resetOauthClientForTesting } from './oauth2.js';
 import { OAuth2Client, Compute } from 'google-auth-library';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -28,6 +29,7 @@ vi.mock('os', async (importOriginal) => {
 vi.mock('google-auth-library');
 vi.mock('http');
 vi.mock('open');
+vi.mock('crypto');
 vi.mock('node:readline');
 vi.mock('../utils/browser.js', () => ({
   shouldAttemptBrowserLaunch: () => true,
@@ -42,27 +44,17 @@ const mockConfig = {
 // Mock fetch globally
 global.fetch = vi.fn();
 
-let getOauthClient: (
-  authType: AuthType,
-  config: Config,
-) => Promise<OAuth2Client>;
-
 describe('oauth2', () => {
   let tempHomeDir: string;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     tempHomeDir = fs.mkdtempSync(
       path.join(os.tmpdir(), 'gemini-cli-test-home-'),
     );
     (os.homedir as Mock).mockReturnValue(tempHomeDir);
-    vi.spyOn(process, 'cwd').mockReturnValue(tempHomeDir);
-    vi.resetModules();
-    const mod = await import('./oauth2.js');
-    getOauthClient = mod.getOauthClient;
   });
   afterEach(() => {
     fs.rmSync(tempHomeDir, { recursive: true, force: true });
-    vi.restoreAllMocks();
     vi.clearAllMocks();
     resetOauthClientForTesting();
     vi.unstubAllEnvs();
