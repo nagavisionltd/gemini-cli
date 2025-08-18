@@ -102,7 +102,9 @@ describe('getEnvironmentContext', () => {
 
   it('should return basic environment context for a single directory', async () => {
     const mockDateString = 'Tuesday, August 5, 2025';
-    const toLocaleDateStringSpy = vi.spyOn(Date.prototype, 'toLocaleDateString').mockReturnValue(mockDateString);
+    const toLocaleDateStringSpy = vi
+      .spyOn(Date.prototype, 'toLocaleDateString')
+      .mockReturnValue(mockDateString);
     const parts = await getEnvironmentContext(mockConfig as Config);
 
     expect(parts.length).toBe(1);
