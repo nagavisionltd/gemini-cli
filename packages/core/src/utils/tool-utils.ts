@@ -23,26 +23,30 @@ export function doesToolInvocationMatch(
   invocation: AnyToolInvocation,
   patterns: string[],
 ): boolean {
-  const argsStr = Object.values(invocation.params).join(', ');
-  const invocationStr = `${toolName}(${argsStr})`;
-
   for (const pattern of patterns) {
     const match = pattern.match(/^([^()]+)(?:\((.*)\))?$/);
     if (!match) continue;
 
-    const [, patternToolName, prefix] = match;
+    const [, patternToolName, argPattern] = match;
     if (patternToolName !== toolName) continue;
 
     // Pattern is just the tool name (e.g., "ReadFileTool"), so it's a match.
-    if (prefix === undefined) {
+    if (argPattern === undefined || argPattern === '') {
       return true;
     }
 
-    // Pattern has a prefix (e.g., "ShellTool(git status)"), so check if the
-    // invocation string starts with the pattern.
-    if (invocationStr.startsWith(`${toolName}(${prefix}`)) {
-      return true;
+    // For tools with a single parameter (like ShellTool), we can reliably match.
+    const paramvals = Object.values(invocation.params);
+    if (paramVals.length === 1) {
+      const argValue = String(paramVals[0]);
+      if (argValue.startsWith(argPattern)) {
+        return true;
+      }
     }
+    // For tools with multiple parameters, string-based matching on `Object.values` is
+    // unreliable due to non-guaranteed property order. To avoid incorrect behavior,
+    // this implementation doesn't attempt to match arguments for multi-parameter tools.
+    // A more robust parser would be needed for that.
   }
 
   return false;
