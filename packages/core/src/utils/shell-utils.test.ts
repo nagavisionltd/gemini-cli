@@ -38,6 +38,7 @@ beforeEach(() => {
   config = {
     getCoreTools: () => [],
     getExcludeTools: () => [],
+    getAutoApprovedTools: () => [],
   } as unknown as Config;
 });
 

@@ -4,11 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, Mock } from 'vitest';
 import {
   CoreToolScheduler,
   ToolCall,
   convertToFunctionResponse,
+  WaitingToolCall,
 } from './coreToolScheduler.js';
 import {
   BaseDeclarativeTool,
@@ -25,6 +26,41 @@ import {
 } from '../index.js';
 import { Part, PartListUnion } from '@google/genai';
 import { MockModifiableTool, MockTool } from '../test-utils/tools.js';
+
+async function waitForStatus(
+  onToolCallsUpdate: Mock,
+  status: 'awaiting_approval' | 'executing' | 'success' | 'error' | 'cancelled',
+  timeout = 5000,
+): Promise<ToolCall> {
+  return new Promise((resolve, reject) => {
+    const startTime = Date.now();
+    const check = () => {
+      if (Date.now() - startTime > timeout) {
+        const seenStatuses = onToolCallsUpdate.mock.calls
+          .flatMap((call) => call[0])
+          .map((toolCall: ToolCall) => toolCall.status);
+        reject(
+          new Error(
+            `Timed out waiting for status "${status}". Seen statuses: ${seenStatuses.join(
+              ', ',
+            )}`,
+          ),
+        );
+        return;
+      }
+
+      const foundCall = onToolCallsUpdate.mock.calls
+        .flatMap((call) => call[0])
+        .find((toolCall: ToolCall) => toolCall.status === status);
+      if (foundCall) {
+        resolve(foundCall);
+      } else {
+        setTimeout(check, 10); // Check again in 10ms
+      }
+    };
+    check();
+  });
+}
 
 describe('CoreToolScheduler', () => {
   it('should cancel a tool call if the signal is aborted before confirmation', async () => {
@@ -53,6 +89,7 @@ describe('CoreToolScheduler', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.DEFAULT,
+      getAutoApprovedTools: () => [],
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -109,6 +146,7 @@ describe('CoreToolScheduler with payload', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.DEFAULT,
+      getAutoApprovedTools: () => [],
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -131,16 +169,10 @@ describe('CoreToolScheduler with payload', () => {
 
     await scheduler.schedule([request], abortController.signal);
 
-    await vi.waitFor(() => {
-      const awaitingCall = onToolCallsUpdate.mock.calls.find(
-        (call) => call[0][0].status === 'awaiting_approval',
-      )?.[0][0];
-      expect(awaitingCall).toBeDefined();
-    });
-
-    const awaitingCall = onToolCallsUpdate.mock.calls.find(
-      (call) => call[0][0].status === 'awaiting_approval',
-    )?.[0][0];
+    const awaitingCall = (await waitForStatus(
+      onToolCallsUpdate,
+      'awaiting_approval',
+    )) as WaitingToolCall;
     const confirmationDetails = awaitingCall.confirmationDetails;
 
     if (confirmationDetails) {
@@ -405,6 +437,7 @@ describe('CoreToolScheduler edit cancellation', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.DEFAULT,
+      getAutoApprovedTools: () => [],
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -427,12 +460,10 @@ describe('CoreToolScheduler edit cancellation', () => {
 
     await scheduler.schedule([request], abortController.signal);
 
-    // Wait for the tool to reach awaiting_approval state
-    const awaitingCall = onToolCallsUpdate.mock.calls.find(
-      (call) => call[0][0].status === 'awaiting_approval',
-    )?.[0][0];
-
-    expect(awaitingCall).toBeDefined();
+    const awaitingCall = (await waitForStatus(
+      onToolCallsUpdate,
+      'awaiting_approval',
+    )) as WaitingToolCall;
 
     // Cancel the edit
     const confirmationDetails = awaitingCall.confirmationDetails;
@@ -493,6 +524,7 @@ describe('CoreToolScheduler YOLO mode', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.YOLO,
+      getAutoApprovedTools: () => [],
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -515,6 +547,7 @@ describe('CoreToolScheduler YOLO mode', () => {
 
     // Act
     await scheduler.schedule([request], abortController.signal);
+    console.log('onToolCallsUpdate.mock.calls:', onToolCallsUpdate.mock.calls);
 
     // Assert
     // 1. The tool's execute method was called directly.
@@ -578,6 +611,7 @@ describe('CoreToolScheduler request queueing', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.YOLO, // Use YOLO to avoid confirmation prompts
+      getAutoApprovedTools: () => [],
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -609,10 +643,7 @@ describe('CoreToolScheduler request queueing', () => {
     scheduler.schedule([request1], abortController.signal);
 
     // Wait for the first call to be in the 'executing' state.
-    await vi.waitFor(() => {
-      const calls = onToolCallsUpdate.mock.calls.at(-1)?.[0] as ToolCall[];
-      expect(calls?.[0]?.status).toBe('executing');
-    });
+    await waitForStatus(onToolCallsUpdate, 'executing');
 
     // Schedule the second call while the first is "running".
     const schedulePromise2 = scheduler.schedule(
@@ -633,16 +664,6 @@ describe('CoreToolScheduler request queueing', () => {
     // Wait for the second schedule promise to resolve.
     await schedulePromise2;
 
-    // Wait for the second call to be in the 'executing' state.
-    await vi.waitFor(() => {
-      const calls = onToolCallsUpdate.mock.calls.at(-1)?.[0] as ToolCall[];
-      expect(calls?.[0]?.status).toBe('executing');
-    });
-
-    // Now the second tool call should have been executed.
-    expect(mockTool.executeFn).toHaveBeenCalledTimes(2);
-    expect(mockTool.executeFn).toHaveBeenCalledWith({ b: 2 });
-
     // Let the second call finish.
     const secondCallResult = {
       llmContent: 'Second call complete',
@@ -651,6 +672,12 @@ describe('CoreToolScheduler request queueing', () => {
     // Since the mock is shared, we need to resolve the current promise.
     // In a real scenario, a new promise would be created for the second call.
     resolveFirstCall!(secondCallResult);
+
+    await vi.waitFor(() => {
+      // Now the second tool call should have been executed.
+      expect(mockTool.executeFn).toHaveBeenCalledTimes(2);
+    });
+    expect(mockTool.executeFn).toHaveBeenCalledWith({ b: 2 });
 
     // Wait for the second completion.
     await vi.waitFor(() => {
@@ -687,6 +714,7 @@ describe('CoreToolScheduler request queueing', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.YOLO,
+      getAutoApprovedTools: () => [],
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({

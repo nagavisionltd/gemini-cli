@@ -51,11 +51,13 @@ const mockToolRegistry = {
 };
 
 const mockConfig = {
-  getToolRegistry: vi.fn(() => mockToolRegistry as unknown as ToolRegistry),
-  getApprovalMode: vi.fn(() => ApprovalMode.DEFAULT),
+  getSessionId: () => 'test-session-id',
+  getToolRegistry: () => mockToolRegistry as unknown as ToolRegistry,
   getUsageStatisticsEnabled: () => true,
   getDebugMode: () => false,
-};
+  getApprovalMode: vi.fn(() => ApprovalMode.DEFAULT),
+  getAutoApprovedTools: vi.fn(() => []),
+} as unknown as Config;
 
 class MockToolInvocation extends BaseToolInvocation<object, ToolResult> {
   constructor(

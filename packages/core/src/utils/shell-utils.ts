@@ -394,10 +394,20 @@ export function checkCommandPermissions(
     }
 
     if (disallowedCommands.length > 0) {
+      const autoApprovedTools = config.getAutoApprovedTools() || [];
+      const allowedCommands = extractCommands(autoApprovedTools);
+      const trulyDisallowed = disallowedCommands.filter(
+        (cmd) => !allowedCommands.some((allowed) => isPrefixedBy(cmd, allowed)),
+      );
+
+      if (trulyDisallowed.length === 0) {
+        return { allAllowed: true, disallowedCommands: [] };
+      }
+
       return {
         allAllowed: false,
-        disallowedCommands,
-        blockReason: `Command(s) not on the global or session allowlist. Disallowed commands: ${disallowedCommands
+        disallowedCommands: trulyDisallowed,
+        blockReason: `Command(s) not on the global or session allowlist. Disallowed commands: ${trulyDisallowed
           .map((c) => JSON.stringify(c))
           .join(', ')}`,
         isHardDenial: false, // This is a soft denial; confirmation is possible.
@@ -417,10 +427,23 @@ export function checkCommandPermissions(
         }
       }
       if (disallowedCommands.length > 0) {
+        const autoApprovedTools = config.getAutoApprovedTools() || [];
+        const allowedCommands = extractCommands(autoApprovedTools);
+        const trulyDisallowed = disallowedCommands.filter(
+          (cmd) =>
+            !allowedCommands.some((allowed) => isPrefixedBy(cmd, allowed)),
+        );
+
+        if (trulyDisallowed.length === 0) {
+          return { allAllowed: true, disallowedCommands: [] };
+        }
+
         return {
           allAllowed: false,
-          disallowedCommands,
-          blockReason: `Command(s) not in the allowed commands list. Disallowed commands: ${disallowedCommands.map((c) => JSON.stringify(c)).join(', ')}`,
+          disallowedCommands: trulyDisallowed,
+          blockReason: `Command(s) not in the allowed commands list. Disallowed commands: ${trulyDisallowed
+            .map((c) => JSON.stringify(c))
+            .join(', ')}`,
           isHardDenial: false, // This is a soft denial.
         };
       }
