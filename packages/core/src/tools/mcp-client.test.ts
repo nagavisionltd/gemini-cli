@@ -1223,6 +1223,88 @@ describe('mcp-client', () => {
         };
         expect(hasValidTypes(schema)).toBe(true);
       });
+
+      it('should handle circular references without infinite recursion', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            user: { $ref: '#/definitions/User' },
+          },
+          definitions: {
+            User: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                friend: { $ref: '#/definitions/User' }, // circular reference
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should handle complex circular references', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            nodeA: { $ref: '#/definitions/NodeA' },
+          },
+          definitions: {
+            NodeA: {
+              type: 'object',
+              properties: {
+                value: { type: 'string' },
+                nodeB: { $ref: '#/definitions/NodeB' },
+              },
+            },
+            NodeB: {
+              type: 'object',
+              properties: {
+                value: { type: 'number' },
+                nodeA: { $ref: '#/definitions/NodeA' }, // circular reference back to NodeA
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should handle self-referencing schema', () => {
+        const schema = {
+          $ref: '#/definitions/Tree',
+          definitions: {
+            Tree: {
+              type: 'object',
+              properties: {
+                value: { type: 'string' },
+                children: {
+                  type: 'array',
+                  items: { $ref: '#/definitions/Tree' }, // self-reference
+                },
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should handle circular references in anyOf', () => {
+        const schema = {
+          anyOf: [
+            { $ref: '#/definitions/NodeA' },
+            { type: 'string' },
+          ],
+          definitions: {
+            NodeA: {
+              type: 'object',
+              properties: {
+                next: { $ref: '#/definitions/NodeA' }, // circular reference
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
     });
   });
 
