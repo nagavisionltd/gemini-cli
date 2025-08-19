@@ -603,7 +603,11 @@ export class CoreToolScheduler {
 
           const autoApprovedTools = this.config.getAutoApprovedTools() || [];
           if (
-            doesToolInvocationMatch(reqInfo.name, invocation, autoApprovedTools)
+            doesToolInvocationMatch(
+              toolCall.tool,
+              invocation,
+              autoApprovedTools,
+            )
           ) {
             this.setToolCallOutcome(
               reqInfo.callId,

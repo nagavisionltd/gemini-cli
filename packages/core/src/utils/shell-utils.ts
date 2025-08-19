@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AnyToolInvocation } from '../index.js';
+import { AnyDeclarativeTool, AnyToolInvocation, isTool } from '../index.js';
 import { Config } from '../config/config.js';
 import os from 'os';
 import { quote } from 'shell-quote';
@@ -14,7 +14,7 @@ const SHELL_TOOL_NAMES = ['run_shell_command', 'ShellTool'];
 /**
  * Checks if a tool invocation matches any of a list of patterns.
  *
- * @param toolName The name of the tool being invoked.
+ * @param toolOrToolName The tool object or the name of the tool being invoked.
  * @param invocation The invocation object for the tool.
  * @param patterns A list of patterns to match against.
  *   Patterns can be:
@@ -24,13 +24,20 @@ const SHELL_TOOL_NAMES = ['run_shell_command', 'ShellTool'];
  * @returns True if the invocation matches any pattern, false otherwise.
  */
 export function doesToolInvocationMatch(
-  toolName: string,
+  toolOrToolName: AnyDeclarativeTool | string,
   invocation: AnyToolInvocation,
   patterns: string[],
 ): boolean {
-  const toolNames = SHELL_TOOL_NAMES.includes(toolName)
-    ? SHELL_TOOL_NAMES
-    : [toolName];
+  let toolNames: string[];
+  if (isTool(toolOrToolName)) {
+    toolNames = [toolOrToolName.name, toolOrToolName.constructor.name];
+  } else {
+    toolNames = [toolOrToolName as string];
+  }
+
+  if (toolNames.some((name) => SHELL_TOOL_NAMES.includes(name))) {
+    toolNames = [...new Set([...toolNames, ...SHELL_TOOL_NAMES])];
+  }
 
   for (const pattern of patterns) {
     const openParen = pattern.indexOf('(');
