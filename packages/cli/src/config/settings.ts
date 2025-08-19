@@ -15,6 +15,7 @@ import {
 import stripJsonComments from 'strip-json-comments';
 import { DefaultLight } from '../ui/themes/default-light.js';
 import { DefaultDark } from '../ui/themes/default.js';
+import { isWorkspaceTrusted } from './trustedFolders.js';
 import { Settings, MemoryImportFormat } from './settingsSchema.js';
 
 export type { Settings, MemoryImportFormat };
@@ -76,12 +77,13 @@ export class LoadedSettings {
     user: SettingsFile,
     workspace: SettingsFile,
     errors: SettingsError[],
+    isTrusted?: boolean,
   ) {
     this.system = system;
     this.user = user;
     this.workspace = workspace;
     this.errors = errors;
-    this._merged = this.computeMergedSettings();
+    this._merged = this.computeMergedSettings(isTrusted || true);
   }
 
   readonly system: SettingsFile;
@@ -95,9 +97,39 @@ export class LoadedSettings {
     return this._merged;
   }
 
-  private computeMergedSettings(): Settings {
+  recomputeMergedSettings(isTrusted: boolean): void {
+    this._merged = this.computeMergedSettings(isTrusted);
+  }
+
+  private computeMergedSettings(isTrusted: boolean): Settings {
     const system = this.system.settings;
     const user = this.user.settings;
+
+    console.log('Computing merged settings');
+    if (!isTrusted) {
+      console.log('Computing untrusted settings');
+      return {
+        ...user,
+        ...system,
+        customThemes: {
+          ...(user.customThemes || {}),
+          ...(system.customThemes || {}),
+        },
+        mcpServers: {
+          ...(user.mcpServers || {}),
+          ...(system.mcpServers || {}),
+        },
+        includeDirectories: [
+          ...(system.includeDirectories || []),
+          ...(user.includeDirectories || []),
+        ],
+        chatCompression: {
+          ...(system.chatCompression || {}),
+          ...(user.chatCompression || {}),
+        },
+      };
+    }
+
     const workspace = this.workspace.settings;
 
     // folderTrust is not supported at workspace level.
@@ -151,7 +183,7 @@ export class LoadedSettings {
   ): void {
     const settingsFile = this.forScope(scope);
     settingsFile.settings[key] = value;
-    this._merged = this.computeMergedSettings();
+    this._merged = this.computeMergedSettings(true);
     saveSettings(settingsFile);
   }
 }
@@ -399,6 +431,10 @@ export function loadSettings(workspaceDir: string): LoadedSettings {
     }
   }
 
+  // For the initial trust check, we can only use user and system settings.
+  const initialTrustCheckSettings = { ...systemSettings, ...userSettings };
+  const isTrusted = isWorkspaceTrusted(initialTrustCheckSettings);
+
   // Create LoadedSettings first
   const loadedSettings = new LoadedSettings(
     {
@@ -414,6 +450,7 @@ export function loadSettings(workspaceDir: string): LoadedSettings {
       settings: workspaceSettings,
     },
     settingsErrors,
+    isTrusted,
   );
 
   // Validate chatCompression settings

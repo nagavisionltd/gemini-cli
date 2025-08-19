@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { render } from 'ink';
 import { AppWrapper } from './ui/App.js';
 import { loadCliConfig, parseArguments } from './config/config.js';
@@ -275,19 +275,39 @@ export async function main() {
     // Detect and enable Kitty keyboard protocol once at startup
     await detectAndEnableKittyProtocol();
     setWindowTitle(basename(workspaceRoot), settings);
-    const instance = render(
-      <React.StrictMode>
-        <SettingsContext.Provider value={settings}>
-          <AppWrapper
-            config={config}
-            settings={settings}
-            startupWarnings={startupWarnings}
-            version={version}
-          />
-        </SettingsContext.Provider>
-      </React.StrictMode>,
-      { exitOnCtrlC: false },
-    );
+
+    const MainComponent = () => {
+      const [currentSettings, setCurrentSettings] =
+        useState<LoadedSettings>(settings);
+
+      const recomputeSettings = (isTrusted: boolean) => {
+        // Create a new instance to ensure React detects the change
+        const newSettings = new LoadedSettings(
+          currentSettings.system,
+          currentSettings.user,
+          currentSettings.workspace,
+          currentSettings.errors,
+          isTrusted,
+        );
+        setCurrentSettings(newSettings);
+      };
+
+      return (
+        <React.StrictMode>
+          <SettingsContext.Provider
+            value={{ settings: currentSettings, recomputeSettings }}
+          >
+            <AppWrapper
+              config={config}
+              startupWarnings={startupWarnings}
+              version={version}
+            />
+          </SettingsContext.Provider>
+        </React.StrictMode>
+      );
+    };
+
+    const instance = render(<MainComponent />, { exitOnCtrlC: false });
 
     checkForUpdates()
       .then((info) => {
