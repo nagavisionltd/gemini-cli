@@ -9,6 +9,9 @@
     "packages/*"
   ],
   "private": "true",
+  "overrides": {
+    "ajv": "6.12.6"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/google-gemini/gemini-cli.git"
@@ -19,6 +22,7 @@
   "scripts": {
     "start": "node scripts/start.js",
     "debug": "cross-env DEBUG=1 node --inspect-brk scripts/start.js",
+    "dev:electron": "npm run dev --workspace=packages/electron-app",
     "auth:npm": "npx google-artifactregistry-auth",
     "auth:docker": "gcloud auth configure-docker us-west1-docker.pkg.dev",
     "auth": "npm run auth:npm && npm run auth:docker",
@@ -26,7 +30,8 @@
     "build": "node scripts/build.js",
     "build-and-start": "npm run build && npm run start",
     "build:vscode": "node scripts/build_vscode_companion.js",
-    "build:all": "npm run build && npm run build:sandbox && npm run build:vscode",
+    "build:electron": "npm run build --workspace=packages/electron-app",
+    "build:all": "npm run build && npm run build:sandbox && npm run build:vscode && npm run build:electron",
     "build:packages": "npm run build --workspaces",
     "build:sandbox": "node scripts/build_sandbox.js --skip-npm-install-build",
     "bundle": "npm run generate && node esbuild.config.js && node scripts/copy_bundle_assets.js",
@@ -59,6 +64,7 @@
     "LICENSE"
   ],
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.2",
     "@types/marked": "^5.0.2",
     "@types/micromatch": "^4.0.9",
     "@types/mime-types": "^3.0.1",

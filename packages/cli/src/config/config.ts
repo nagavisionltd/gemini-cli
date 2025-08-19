@@ -73,6 +73,9 @@ export interface CliArgs {
   listExtensions: boolean | undefined;
   proxy: string | undefined;
   includeDirectories: string[] | undefined;
+  launchElectron: boolean | undefined;
+  startGui: boolean | undefined;
+  _: Array<string | number>;
 }
 
 export async function parseArguments(): Promise<CliArgs> {
@@ -81,7 +84,7 @@ export async function parseArguments(): Promise<CliArgs> {
     .usage(
       'Usage: gemini [options] [command]\n\nGemini CLI - Launch an interactive CLI, use -p/--prompt for non-interactive mode',
     )
-    .command('$0', 'Launch Gemini CLI', (yargsInstance) =>
+    .command('$0 [scriptPath]', 'Launch Gemini CLI', (yargsInstance) =>
       yargsInstance
         .option('model', {
           alias: 'm',
@@ -229,6 +232,16 @@ export async function parseArguments(): Promise<CliArgs> {
             // Handle comma-separated values
             dirs.flatMap((dir) => dir.split(',').map((d) => d.trim())),
         })
+        .option('launch-electron', {
+          type: 'boolean',
+          description: 'Launch the Electron app.',
+          hidden: true,
+        })
+        .option('start-gui', {
+          type: 'boolean',
+          description: 'Launch the Electron GUI app.',
+        })
+        .command('gui', 'Launch the Electron GUI app.')
         .check((argv) => {
           if (argv.prompt && argv['promptInteractive']) {
             throw new Error(
