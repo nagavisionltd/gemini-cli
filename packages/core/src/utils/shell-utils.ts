@@ -33,18 +33,27 @@ export function doesToolInvocationMatch(
     : [toolName];
 
   for (const pattern of patterns) {
-    const match = pattern.match(/^([^()]+)(?:\((.*)\))?$/);
-    if (!match) continue;
+    const openParen = pattern.indexOf('(');
 
-    const [, patternToolName, argPattern] = match;
-    if (!toolNames.includes(patternToolName)) continue;
-
-    // Pattern is just the tool name (e.g., "ReadFileTool"), so it's a match.
-    if (argPattern === undefined || argPattern === '') {
-      return true;
+    if (openParen === -1) {
+      // No arguments, just a tool name
+      if (toolNames.includes(pattern)) {
+        return true;
+      }
+      continue;
     }
 
-    // For tools with a single parameter (like ShellTool), we can reliably match.
+    const patternToolName = pattern.substring(0, openParen);
+    if (!toolNames.includes(patternToolName)) {
+      continue;
+    }
+
+    if (!pattern.endsWith(')')) {
+      continue;
+    }
+
+    const argPattern = pattern.substring(openParen + 1, pattern.length - 1);
+
     if (
       'command' in invocation.params &&
       toolNames.includes('run_shell_command')
@@ -55,19 +64,7 @@ export function doesToolInvocationMatch(
       if (argValue === argPattern || argValue.startsWith(argPattern + ' ')) {
         return true;
       }
-    } else {
-      const paramVals = Object.values(invocation.params);
-      if (paramVals.length === 1) {
-        const argValue = String(paramVals[0]);
-        if (argValue === argPattern || argValue.startsWith(argPattern + ' ')) {
-          return true;
-        }
-      }
     }
-    // For tools with multiple parameters, string-based matching on `Object.values` is
-    // unreliable due to non-guaranteed property order. To avoid incorrect behavior,
-    // this implementation doesn't attempt to match arguments for multi-parameter tools.
-    // A more robust parser would be needed for that.
   }
 
   return false;
