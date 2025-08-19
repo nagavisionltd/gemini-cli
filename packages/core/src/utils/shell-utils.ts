@@ -478,7 +478,7 @@ export function checkCommandPermissions(
     // "DEFAULT ALLOW" MODE: No session allowlist.
     const hasSpecificAllowedCommands =
       coreTools.filter((tool) =>
-        SHELL_TOOL_NAMES.some((name) => tool.startsWith(name)),
+        SHELL_TOOL_NAMES.some((name) => tool.startsWith(`${name}(`)),
       ).length > 0;
 
     if (hasSpecificAllowedCommands) {
