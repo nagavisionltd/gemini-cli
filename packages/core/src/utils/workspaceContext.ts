@@ -7,6 +7,7 @@
 import { isNodeError } from '../utils/errors.js';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as process from 'process';
 
 export type Unsubscribe = () => void;
 
@@ -25,12 +26,34 @@ export class WorkspaceContext {
    * @param directory The initial working directory (usually cwd)
    * @param additionalDirectories Optional array of additional directories to include
    */
-  constructor(directory: string, additionalDirectories: string[] = []) {
+  /**
+   * Creates a new WorkspaceContext with the given initial directory and optional additional directories.
+   * @param directory The initial working directory (usually cwd)
+   * @param additionalDirectories Optional array of additional directories to include
+   *        Each entry can be a string or { path: string, optional?: boolean }
+   */
+  constructor(
+    directory: string,
+    additionalDirectories: Array<
+      string | { path: string; optional?: boolean }
+    > = [],
+  ) {
     this.addDirectory(directory);
     for (const additionalDirectory of additionalDirectories) {
-      this.addDirectory(additionalDirectory);
+      if (typeof additionalDirectory === 'string') {
+        this.addDirectory(additionalDirectory);
+      } else if (
+        additionalDirectory &&
+        typeof additionalDirectory === 'object' &&
+        'path' in additionalDirectory
+      ) {
+        this.addDirectory(
+          additionalDirectory.path,
+          process.cwd(),
+          additionalDirectory.optional === true,
+        );
+      }
     }
-
     this.initialDirectories = new Set(this.directories);
   }
 
@@ -62,14 +85,29 @@ export class WorkspaceContext {
    * Adds a directory to the workspace.
    * @param directory The directory path to add (can be relative or absolute)
    * @param basePath Optional base path for resolving relative paths (defaults to cwd)
+   * @param optional If true, missing directories are warned and skipped
    */
-  addDirectory(directory: string, basePath: string = process.cwd()): void {
-    const resolved = this.resolveAndValidateDir(directory, basePath);
-    if (this.directories.has(resolved)) {
-      return;
+  addDirectory(
+    directory: string,
+    basePath: string = process.cwd(),
+    optional: boolean = false,
+  ): void {
+    try {
+      const resolved = this.resolveAndValidateDir(directory, basePath);
+      if (this.directories.has(resolved)) {
+        return;
+      }
+      this.directories.add(resolved);
+      this.notifyDirectoriesChanged();
+    } catch (err) {
+      if (optional) {
+        console.warn(
+          `[WARN] Skipping optional unreadable directory: ${directory} (${err instanceof Error ? err.message : String(err)})`,
+        );
+      } else {
+        throw err;
+      }
     }
-    this.directories.add(resolved);
-    this.notifyDirectoriesChanged();
   }
 
   private resolveAndValidateDir(
