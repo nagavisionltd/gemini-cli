@@ -54,7 +54,6 @@ import { IdeConnectionEvent, IdeConnectionType } from '../telemetry/types.js';
 // Re-export OAuth config type
 export type { MCPOAuthConfig, AnyToolInvocation };
 import { AnyToolInvocation } from '../tools/tools.js';
-import { doesToolInvocationMatch } from '../utils/shell-utils.js';
 import { WorkspaceContext } from '../utils/workspaceContext.js';
 
 export enum ApprovalMode {
@@ -739,20 +738,22 @@ export class Config {
       const coreTools = this.getCoreTools();
       const excludeTools = this.getExcludeTools() || [];
 
-      // Create a dummy invocation to check against the patterns.
-      // The args don't matter for the initial check, only the tool name.
-      const dummyInvocation = { params: {} } as AnyToolInvocation;
-
       let isEnabled = true; // Enabled by default if coreTools is not set.
       if (coreTools) {
-        isEnabled = doesToolInvocationMatch(
-          toolName,
-          dummyInvocation,
-          coreTools,
+        isEnabled = coreTools.some(
+          (tool) =>
+            tool === className ||
+            tool === toolName ||
+            tool.startsWith(`${className}(`) ||
+            tool.startsWith(`${toolName}(`),
         );
       }
 
-      if (doesToolInvocationMatch(toolName, dummyInvocation, excludeTools)) {
+      const isExcluded = excludeTools.some(
+        (tool) => tool === className || tool === toolName,
+      );
+
+      if (isExcluded) {
         isEnabled = false;
       }
 
