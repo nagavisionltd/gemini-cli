@@ -36,6 +36,7 @@ import {
   FileOperation,
 } from '../telemetry/metrics.js';
 import { IDEConnectionStatus } from '../ide/ide-client.js';
+import { getProgrammingLanguage } from '../telemetry/telemetry-utils.js';
 
 /**
  * Parameters for the WriteFile tool
@@ -315,6 +316,7 @@ class WriteFileToolInvocation extends BaseToolInvocation<
       const lines = fileContent.split('\n').length;
       const mimetype = getSpecificMimeType(file_path);
       const extension = path.extname(file_path); // Get extension
+      const programming_language = getProgrammingLanguage({ file_path });
       if (isNewFile) {
         recordFileOperationMetric(
           this.config,
@@ -323,6 +325,7 @@ class WriteFileToolInvocation extends BaseToolInvocation<
           mimetype,
           extension,
           diffStat,
+          programming_language,
         );
       } else {
         recordFileOperationMetric(
@@ -332,6 +335,7 @@ class WriteFileToolInvocation extends BaseToolInvocation<
           mimetype,
           extension,
           diffStat,
+          programming_language,
         );
       }
 
