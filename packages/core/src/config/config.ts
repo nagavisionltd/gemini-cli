@@ -52,7 +52,7 @@ import { logIdeConnection } from '../telemetry/loggers.js';
 import { IdeConnectionEvent, IdeConnectionType } from '../telemetry/types.js';
 
 // Re-export OAuth config type
-export type { MCPOAuthConfig };
+export type { MCPOAuthConfig, AnyToolInvocation };
 import { AnyToolInvocation } from '../tools/tools.js';
 import { doesToolInvocationMatch } from '../utils/shell-utils.js';
 import { WorkspaceContext } from '../utils/workspaceContext.js';

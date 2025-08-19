@@ -52,14 +52,14 @@ export function doesToolInvocationMatch(
       const argValue = String(
         (invocation.params as { command: string }).command,
       );
-      if (argValue.startsWith(argPattern)) {
+      if (argValue === argPattern || argValue.startsWith(argPattern + ' ')) {
         return true;
       }
     } else {
       const paramVals = Object.values(invocation.params);
       if (paramVals.length === 1) {
         const argValue = String(paramVals[0]);
-        if (argValue.startsWith(argPattern)) {
+        if (argValue === argPattern || argValue.startsWith(argPattern + ' ')) {
           return true;
         }
       }
