@@ -428,80 +428,80 @@ export function checkCommandPermissions(
   }
 
   const disallowedCommands: string[] = [];
-  const normalizedSessionAllowlist = sessionAllowlist
-    ? new Set(
-        [...sessionAllowlist].flatMap((cmd) =>
-          SHELL_TOOL_NAMES.map((name) => `${name}(${cmd})`),
-        ),
-      )
-    : undefined;
 
-  for (const cmd of commandsToValidate) {
-    invocation.params['command'] = cmd;
-    let isAllowed = false;
+  if (sessionAllowlist) {
+    // "DEFAULT DENY" MODE: A session allowlist is provided.
+    // All commands must be in either the session or global allowlist.
+    const normalizedSessionAllowlist = new Set(
+      [...sessionAllowlist].flatMap((cmd) =>
+        SHELL_TOOL_NAMES.map((name) => `${name}(${cmd})`),
+      ),
+    );
 
-    if (normalizedSessionAllowlist) {
-      // "DEFAULT DENY" MODE
-      if (
-        doesToolInvocationMatch('run_shell_command', invocation, [
-          ...normalizedSessionAllowlist,
-        ]) ||
-        doesToolInvocationMatch('run_shell_command', invocation, coreTools)
-      ) {
-        isAllowed = true;
-      }
-    } else {
-      // "DEFAULT ALLOW" MODE
-      const hasSpecificAllowedCommands =
-        coreTools.filter((tool) =>
-          SHELL_TOOL_NAMES.some((name) => tool.startsWith(name)),
-        ).length > 0;
-      if (hasSpecificAllowedCommands) {
-        if (
-          doesToolInvocationMatch('run_shell_command', invocation, coreTools)
-        ) {
-          isAllowed = true;
-        }
-      } else {
-        isAllowed = true;
-      }
-    }
-
-    if (!isAllowed) {
-      disallowedCommands.push(cmd);
-    }
-  }
-
-  if (disallowedCommands.length > 0) {
-    const autoApprovedTools = config.getAutoApprovedTools() || [];
-    const trulyDisallowed = disallowedCommands.filter((cmd) => {
+    for (const cmd of commandsToValidate) {
       invocation.params['command'] = cmd;
-      return !doesToolInvocationMatch(
+      const isSessionAllowed = doesToolInvocationMatch(
         'run_shell_command',
         invocation,
-        autoApprovedTools,
+        [...normalizedSessionAllowlist],
       );
-    });
+      if (isSessionAllowed) continue;
 
-    if (trulyDisallowed.length === 0) {
-      return { allAllowed: true, disallowedCommands: [] };
+      const isGloballyAllowed = doesToolInvocationMatch(
+        'run_shell_command',
+        invocation,
+        coreTools,
+      );
+      if (isGloballyAllowed) continue;
+
+      disallowedCommands.push(cmd);
     }
 
-    const reason = sessionAllowlist
-      ? `Command(s) not on the global or session allowlist. Disallowed commands: ${trulyDisallowed
+    if (disallowedCommands.length > 0) {
+      return {
+        allAllowed: false,
+        disallowedCommands,
+        blockReason: `Command(s) not on the global or session allowlist. Disallowed commands: ${disallowedCommands
           .map((c) => JSON.stringify(c))
-          .join(', ')}`
-      : `Command(s) not in the allowed commands list. Disallowed commands: ${trulyDisallowed
-          .map((c) => JSON.stringify(c))
-          .join(', ')}`;
-    return {
-      allAllowed: false,
-      disallowedCommands: trulyDisallowed,
-      blockReason: reason,
-      isHardDenial: false,
-    };
+          .join(', ')}`,
+        isHardDenial: false, // This is a soft denial; confirmation is possible.
+      };
+    }
+  } else {
+    // "DEFAULT ALLOW" MODE: No session allowlist.
+    const hasSpecificAllowedCommands =
+      coreTools.filter((tool) =>
+        SHELL_TOOL_NAMES.some((name) => tool.startsWith(name)),
+      ).length > 0;
+
+    if (hasSpecificAllowedCommands) {
+      for (const cmd of commandsToValidate) {
+        invocation.params['command'] = cmd;
+        const isGloballyAllowed = doesToolInvocationMatch(
+          'run_shell_command',
+          invocation,
+          coreTools,
+        );
+        if (!isGloballyAllowed) {
+          disallowedCommands.push(cmd);
+        }
+      }
+      if (disallowedCommands.length > 0) {
+        return {
+          allAllowed: false,
+          disallowedCommands,
+          blockReason: `Command(s) not in the allowed commands list. Disallowed commands: ${disallowedCommands
+            .map((c) => JSON.stringify(c))
+            .join(', ')}`,
+          isHardDenial: false, // This is a soft denial.
+        };
+      }
+    }
+    // If no specific global allowlist exists, and it passed the blocklist,
+    // the command is allowed by default.
   }
 
+  // If all checks for the current mode pass, the command is allowed.
   return { allAllowed: true, disallowedCommands: [] };
 }
 
