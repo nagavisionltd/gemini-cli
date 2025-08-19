@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { render } from 'ink';
 import { AppWrapper } from './ui/App.js';
 import { loadCliConfig, parseArguments } from './config/config.js';
@@ -136,6 +136,7 @@ export async function main() {
   setupUnhandledRejectionHandler();
   const workspaceRoot = process.cwd();
   const settings = loadSettings(workspaceRoot);
+  console.log('main Loaded settings');
 
   await cleanupCheckpoints();
   if (settings.errors.length > 0) {
@@ -275,19 +276,36 @@ export async function main() {
     // Detect and enable Kitty keyboard protocol once at startup
     await detectAndEnableKittyProtocol();
     setWindowTitle(basename(workspaceRoot), settings);
-    const instance = render(
-      <React.StrictMode>
-        <SettingsContext.Provider value={settings}>
-          <AppWrapper
-            config={config}
-            settings={settings}
-            startupWarnings={startupWarnings}
-            version={version}
-          />
-        </SettingsContext.Provider>
-      </React.StrictMode>,
-      { exitOnCtrlC: false },
-    );
+
+    const MainComponent = () => {
+      const [currentSettings, setCurrentSettings] =
+        useState<LoadedSettings>(settings);
+
+      const recomputeSettings = () => {
+        // Create a new instance to ensure React detects the change
+        const newSettings = loadSettings(workspaceRoot);
+        setCurrentSettings(newSettings);
+      };
+
+      const contextValue = {
+        settings: currentSettings,
+        recomputeSettings,
+      };
+
+      return (
+        <React.StrictMode>
+          <SettingsContext.Provider value={contextValue}>
+            <AppWrapper
+              config={config}
+              startupWarnings={startupWarnings}
+              version={version}
+            />
+          </SettingsContext.Provider>
+        </React.StrictMode>
+      );
+    };
+
+    const instance = render(<MainComponent />, { exitOnCtrlC: false });
 
     checkForUpdates()
       .then((info) => {
