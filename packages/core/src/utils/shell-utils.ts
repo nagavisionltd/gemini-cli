@@ -4,9 +4,74 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { AnyToolInvocation } from '../index.js';
 import { Config } from '../config/config.js';
 import os from 'os';
 import { quote } from 'shell-quote';
+
+const SHELL_TOOL_NAMES = ['run_shell_command', 'ShellTool'];
+
+/**
+ * Checks if a tool invocation matches any of a list of patterns.
+ *
+ * @param toolName The name of the tool being invoked.
+ * @param invocation The invocation object for the tool.
+ * @param patterns A list of patterns to match against.
+ *   Patterns can be:
+ *   - A tool name (e.g., "ReadFileTool") to match any invocation of that tool.
+ *   - A tool name with a prefix (e.g., "ShellTool(git status)") to match
+ *     invocations where the arguments start with that prefix.
+ * @returns True if the invocation matches any pattern, false otherwise.
+ */
+export function doesToolInvocationMatch(
+  toolName: string,
+  invocation: AnyToolInvocation,
+  patterns: string[],
+): boolean {
+  const toolNames = SHELL_TOOL_NAMES.includes(toolName)
+    ? SHELL_TOOL_NAMES
+    : [toolName];
+
+  for (const pattern of patterns) {
+    const match = pattern.match(/^([^()]+)(?:\((.*)\))?$/);
+    if (!match) continue;
+
+    const [, patternToolName, argPattern] = match;
+    if (!toolNames.includes(patternToolName)) continue;
+
+    // Pattern is just the tool name (e.g., "ReadFileTool"), so it's a match.
+    if (argPattern === undefined || argPattern === '') {
+      return true;
+    }
+
+    // For tools with a single parameter (like ShellTool), we can reliably match.
+    if (
+      'command' in invocation.params &&
+      toolNames.includes('run_shell_command')
+    ) {
+      const argValue = String(
+        (invocation.params as { command: string }).command,
+      );
+      if (argValue.startsWith(argPattern)) {
+        return true;
+      }
+    } else {
+      const paramVals = Object.values(invocation.params);
+      if (paramVals.length === 1) {
+        const argValue = String(paramVals[0]);
+        if (argValue.startsWith(argPattern)) {
+          return true;
+        }
+      }
+    }
+    // For tools with multiple parameters, string-based matching on `Object.values` is
+    // unreliable due to non-guaranteed property order. To avoid incorrect behavior,
+    // this implementation doesn't attempt to match arguments for multi-parameter tools.
+    // A more robust parser would be needed for that.
+  }
+
+  return false;
+}
 
 /**
  * An identifier for the shell type.
@@ -319,32 +384,19 @@ export function checkCommandPermissions(
     };
   }
 
-  const SHELL_TOOL_NAMES = ['run_shell_command', 'ShellTool'];
   const normalize = (cmd: string): string => cmd.trim().replace(/\s+/g, ' ');
-
-  const isPrefixedBy = (cmd: string, prefix: string): boolean => {
-    if (!cmd.startsWith(prefix)) {
-      return false;
-    }
-    return cmd.length === prefix.length || cmd[prefix.length] === ' ';
-  };
-
-  const extractCommands = (tools: string[]): string[] =>
-    tools.flatMap((tool) => {
-      for (const toolName of SHELL_TOOL_NAMES) {
-        if (tool.startsWith(`${toolName}(`) && tool.endsWith(')')) {
-          return [normalize(tool.slice(toolName.length + 1, -1))];
-        }
-      }
-      return [];
-    });
-
-  const coreTools = config.getCoreTools() || [];
-  const excludeTools = config.getExcludeTools() || [];
   const commandsToValidate = splitCommands(command).map(normalize);
+  const invocation: AnyToolInvocation & { params: { command: string } } = {
+    params: { command: '' },
+  } as AnyToolInvocation & { params: { command: string } };
 
   // 1. Blocklist Check (Highest Priority)
-  if (SHELL_TOOL_NAMES.some((name) => excludeTools.includes(name))) {
+  const excludeTools = config.getExcludeTools() || [];
+  const isWildcardBlocked = SHELL_TOOL_NAMES.some((name) =>
+    excludeTools.includes(name),
+  );
+
+  if (isWildcardBlocked) {
     return {
       allAllowed: false,
       disallowedCommands: commandsToValidate,
@@ -352,9 +404,12 @@ export function checkCommandPermissions(
       isHardDenial: true,
     };
   }
-  const blockedCommands = extractCommands(excludeTools);
+
   for (const cmd of commandsToValidate) {
-    if (blockedCommands.some((blocked) => isPrefixedBy(cmd, blocked))) {
+    invocation.params['command'] = cmd;
+    if (
+      doesToolInvocationMatch('run_shell_command', invocation, excludeTools)
+    ) {
       return {
         allAllowed: false,
         disallowedCommands: [cmd],
@@ -364,7 +419,7 @@ export function checkCommandPermissions(
     }
   }
 
-  const globallyAllowedCommands = extractCommands(coreTools);
+  const coreTools = config.getCoreTools() || [];
   const isWildcardAllowed = SHELL_TOOL_NAMES.some((name) =>
     coreTools.includes(name),
   );
@@ -375,84 +430,81 @@ export function checkCommandPermissions(
     return { allAllowed: true, disallowedCommands: [] };
   }
 
-  if (sessionAllowlist) {
-    // "DEFAULT DENY" MODE: A session allowlist is provided.
-    // All commands must be in either the session or global allowlist.
-    const disallowedCommands: string[] = [];
-    for (const cmd of commandsToValidate) {
-      const isSessionAllowed = [...sessionAllowlist].some((allowed) =>
-        isPrefixedBy(cmd, normalize(allowed)),
-      );
-      if (isSessionAllowed) continue;
+  const disallowedCommands: string[] = [];
+  const normalizedSessionAllowlist = sessionAllowlist
+    ? new Set(
+        [...sessionAllowlist].flatMap((cmd) =>
+          SHELL_TOOL_NAMES.map((name) => `${name}(${cmd})`),
+        ),
+      )
+    : undefined;
 
-      const isGloballyAllowed = globallyAllowedCommands.some((allowed) =>
-        isPrefixedBy(cmd, allowed),
-      );
-      if (isGloballyAllowed) continue;
+  for (const cmd of commandsToValidate) {
+    invocation.params['command'] = cmd;
+    let isAllowed = false;
 
+    if (normalizedSessionAllowlist) {
+      // "DEFAULT DENY" MODE
+      if (
+        doesToolInvocationMatch('run_shell_command', invocation, [
+          ...normalizedSessionAllowlist,
+        ]) ||
+        doesToolInvocationMatch('run_shell_command', invocation, coreTools)
+      ) {
+        isAllowed = true;
+      }
+    } else {
+      // "DEFAULT ALLOW" MODE
+      const hasSpecificAllowedCommands =
+        coreTools.filter((tool) =>
+          SHELL_TOOL_NAMES.some((name) => tool.startsWith(name)),
+        ).length > 0;
+      if (hasSpecificAllowedCommands) {
+        if (
+          doesToolInvocationMatch('run_shell_command', invocation, coreTools)
+        ) {
+          isAllowed = true;
+        }
+      } else {
+        isAllowed = true;
+      }
+    }
+
+    if (!isAllowed) {
       disallowedCommands.push(cmd);
     }
-
-    if (disallowedCommands.length > 0) {
-      const autoApprovedTools = config.getAutoApprovedTools() || [];
-      const allowedCommands = extractCommands(autoApprovedTools);
-      const trulyDisallowed = disallowedCommands.filter(
-        (cmd) => !allowedCommands.some((allowed) => isPrefixedBy(cmd, allowed)),
-      );
-
-      if (trulyDisallowed.length === 0) {
-        return { allAllowed: true, disallowedCommands: [] };
-      }
-
-      return {
-        allAllowed: false,
-        disallowedCommands: trulyDisallowed,
-        blockReason: `Command(s) not on the global or session allowlist. Disallowed commands: ${trulyDisallowed
-          .map((c) => JSON.stringify(c))
-          .join(', ')}`,
-        isHardDenial: false, // This is a soft denial; confirmation is possible.
-      };
-    }
-  } else {
-    // "DEFAULT ALLOW" MODE: No session allowlist.
-    const hasSpecificAllowedCommands = globallyAllowedCommands.length > 0;
-    if (hasSpecificAllowedCommands) {
-      const disallowedCommands: string[] = [];
-      for (const cmd of commandsToValidate) {
-        const isGloballyAllowed = globallyAllowedCommands.some((allowed) =>
-          isPrefixedBy(cmd, allowed),
-        );
-        if (!isGloballyAllowed) {
-          disallowedCommands.push(cmd);
-        }
-      }
-      if (disallowedCommands.length > 0) {
-        const autoApprovedTools = config.getAutoApprovedTools() || [];
-        const allowedCommands = extractCommands(autoApprovedTools);
-        const trulyDisallowed = disallowedCommands.filter(
-          (cmd) =>
-            !allowedCommands.some((allowed) => isPrefixedBy(cmd, allowed)),
-        );
-
-        if (trulyDisallowed.length === 0) {
-          return { allAllowed: true, disallowedCommands: [] };
-        }
-
-        return {
-          allAllowed: false,
-          disallowedCommands: trulyDisallowed,
-          blockReason: `Command(s) not in the allowed commands list. Disallowed commands: ${trulyDisallowed
-            .map((c) => JSON.stringify(c))
-            .join(', ')}`,
-          isHardDenial: false, // This is a soft denial.
-        };
-      }
-    }
-    // If no specific global allowlist exists, and it passed the blocklist,
-    // the command is allowed by default.
   }
 
-  // If all checks for the current mode pass, the command is allowed.
+  if (disallowedCommands.length > 0) {
+    const autoApprovedTools = config.getAutoApprovedTools() || [];
+    const trulyDisallowed = disallowedCommands.filter((cmd) => {
+      invocation.params['command'] = cmd;
+      return !doesToolInvocationMatch(
+        'run_shell_command',
+        invocation,
+        autoApprovedTools,
+      );
+    });
+
+    if (trulyDisallowed.length === 0) {
+      return { allAllowed: true, disallowedCommands: [] };
+    }
+
+    const reason = sessionAllowlist
+      ? `Command(s) not on the global or session allowlist. Disallowed commands: ${trulyDisallowed
+          .map((c) => JSON.stringify(c))
+          .join(', ')}`
+      : `Command(s) not in the allowed commands list. Disallowed commands: ${trulyDisallowed
+          .map((c) => JSON.stringify(c))
+          .join(', ')}`;
+    return {
+      allAllowed: false,
+      disallowedCommands: trulyDisallowed,
+      blockReason: reason,
+      isHardDenial: false,
+    };
+  }
+
   return { allAllowed: true, disallowedCommands: [] };
 }
 

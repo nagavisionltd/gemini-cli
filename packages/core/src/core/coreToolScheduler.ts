@@ -30,7 +30,7 @@ import {
   modifyWithEditor,
 } from '../tools/modifiable-tool.js';
 import * as Diff from 'diff';
-import { doesToolInvocationMatch } from '../utils/tool-utils.js';
+import { doesToolInvocationMatch } from '../utils/shell-utils.js';
 
 export type ValidatingToolCall = {
   status: 'validating';

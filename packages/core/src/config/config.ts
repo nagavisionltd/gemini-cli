@@ -54,7 +54,7 @@ import { IdeConnectionEvent, IdeConnectionType } from '../telemetry/types.js';
 // Re-export OAuth config type
 export type { MCPOAuthConfig };
 import { AnyToolInvocation } from '../tools/tools.js';
-import { doesToolInvocationMatch } from '../utils/tool-utils.js';
+import { doesToolInvocationMatch } from '../utils/shell-utils.js';
 import { WorkspaceContext } from '../utils/workspaceContext.js';
 
 export enum ApprovalMode {
