@@ -51,7 +51,7 @@ const mockToolRegistry = {
 };
 
 const mockConfig = {
-  getToolRegistry: () => mockToolRegistry as unknown as ToolRegistry,
+  getToolRegistry: () => vi.fn(() => mockToolRegistry as unknown as ToolRegistry),
   getApprovalMode: vi.fn(() => ApprovalMode.DEFAULT),
   getSessionId: () => 'test-session-id',
   getUsageStatisticsEnabled: () => true,
