@@ -239,7 +239,12 @@ export async function main() {
           process.exit(1);
         }
       }
-      await start_sandbox(sandboxConfig, memoryArgs, config);
+      let stdinData = '';
+      if (!process.stdin.isTTY) {
+        stdinData = await readStdin();
+      }
+
+      await start_sandbox(sandboxConfig, memoryArgs, config, stdinData);
       process.exit(0);
     } else {
       // Not in a sandbox and not entering one, so relaunch with additional
