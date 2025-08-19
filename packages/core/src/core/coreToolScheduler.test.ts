@@ -54,6 +54,10 @@ describe('CoreToolScheduler', () => {
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.DEFAULT,
       getAutoApprovedTools: () => [],
+      getContentGeneratorConfig: () => ({
+        model: 'test-model',
+        authType: 'oauth-personal',
+      }),
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -111,6 +115,10 @@ describe('CoreToolScheduler with payload', () => {
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.DEFAULT,
       getAutoApprovedTools: () => [],
+      getContentGeneratorConfig: () => ({
+        model: 'test-model',
+        authType: 'oauth-personal',
+      }),
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -408,6 +416,10 @@ describe('CoreToolScheduler edit cancellation', () => {
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.DEFAULT,
       getAutoApprovedTools: () => [],
+      getContentGeneratorConfig: () => ({
+        model: 'test-model',
+        authType: 'oauth-personal',
+      }),
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -501,6 +513,10 @@ describe('CoreToolScheduler YOLO mode', () => {
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.YOLO,
       getAutoApprovedTools: () => [],
+      getContentGeneratorConfig: () => ({
+        model: 'test-model',
+        authType: 'oauth-personal',
+      }),
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -587,6 +603,10 @@ describe('CoreToolScheduler request queueing', () => {
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.YOLO, // Use YOLO to avoid confirmation prompts
       getAutoApprovedTools: () => [],
+      getContentGeneratorConfig: () => ({
+        model: 'test-model',
+        authType: 'oauth-personal',
+      }),
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
@@ -693,6 +713,10 @@ describe('CoreToolScheduler request queueing', () => {
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.YOLO,
       getAutoApprovedTools: () => [],
+      getContentGeneratorConfig: () => ({
+        model: 'test-model',
+        authType: 'oauth-personal',
+      }),
     } as unknown as Config;
 
     const scheduler = new CoreToolScheduler({
