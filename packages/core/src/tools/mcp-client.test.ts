@@ -14,6 +14,7 @@ import {
   discoverPrompts,
   hasValidTypes,
   connectToMcpServer,
+  getRefDefinition,
 } from './mcp-client.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import * as SdkClientStdioLib from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -274,6 +275,194 @@ describe('mcp-client', () => {
 
       expect(tools.length).toBe(1);
       expect(vi.mocked(DiscoveredMCPTool).mock.calls[0][2]).toBe('validTool');
+      expect(consoleWarnSpy).not.toHaveBeenCalled();
+      consoleWarnSpy.mockRestore();
+    });
+
+    it('should discover tool with $ref references in schema', async () => {
+      const mockedClient = {} as unknown as ClientLib.Client;
+      const consoleWarnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => {});
+      vi.mocked(GenAiLib.mcpToTool).mockReturnValue({
+        tool: () =>
+          Promise.resolve({
+            functionDeclarations: [
+              {
+                name: 'toolWithRef',
+                parametersJsonSchema: {
+                  type: 'object',
+                  properties: {
+                    user: { $ref: '#/definitions/User' },
+                    address: { $ref: '#/definitions/Address' },
+                  },
+                  definitions: {
+                    User: {
+                      type: 'object',
+                      properties: {
+                        name: { type: 'string' },
+                        age: { type: 'number' },
+                      },
+                    },
+                    Address: {
+                      type: 'object',
+                      properties: {
+                        street: { type: 'string' },
+                        city: { type: 'string' },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          }),
+      } as unknown as GenAiLib.CallableTool);
+
+      const tools = await discoverTools('test-server', {}, mockedClient);
+
+      expect(tools.length).toBe(1);
+      expect(vi.mocked(DiscoveredMCPTool).mock.calls[0][2]).toBe('toolWithRef');
+      expect(consoleWarnSpy).not.toHaveBeenCalled();
+      consoleWarnSpy.mockRestore();
+    });
+
+    it('should discover tool with complex $ref schema including arrays', async () => {
+      const mockedClient = {} as unknown as ClientLib.Client;
+      const consoleWarnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => {});
+      vi.mocked(GenAiLib.mcpToTool).mockReturnValue({
+        tool: () =>
+          Promise.resolve({
+            functionDeclarations: [
+              {
+                name: 'complexTool',
+                parametersJsonSchema: {
+                  type: 'object',
+                  properties: {
+                    users: {
+                      type: 'array',
+                      items: { $ref: '#/definitions/User' },
+                    },
+                    metadata: {
+                      type: 'object',
+                      additionalProperties: { $ref: '#/definitions/Metadata' },
+                    },
+                  },
+                  definitions: {
+                    User: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        profile: { $ref: '#/definitions/Profile' },
+                      },
+                    },
+                    Profile: {
+                      type: 'object',
+                      properties: {
+                        name: { type: 'string' },
+                        email: { type: 'string' },
+                      },
+                    },
+                    Metadata: {
+                      type: 'string',
+                    },
+                  },
+                },
+              },
+            ],
+          }),
+      } as unknown as GenAiLib.CallableTool);
+
+      const tools = await discoverTools('test-server', {}, mockedClient);
+
+      expect(tools.length).toBe(1);
+      expect(vi.mocked(DiscoveredMCPTool).mock.calls[0][2]).toBe('complexTool');
+      expect(consoleWarnSpy).not.toHaveBeenCalled();
+      consoleWarnSpy.mockRestore();
+    });
+
+    it('should discover tool with $defs instead of definitions', async () => {
+      const mockedClient = {} as unknown as ClientLib.Client;
+      const consoleWarnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => {});
+      vi.mocked(GenAiLib.mcpToTool).mockReturnValue({
+        tool: () =>
+          Promise.resolve({
+            functionDeclarations: [
+              {
+                name: 'toolWithDefs',
+                parametersJsonSchema: {
+                  type: 'object',
+                  properties: {
+                    config: { $ref: '#/$defs/Config' },
+                  },
+                  $defs: {
+                    Config: {
+                      type: 'object',
+                      properties: {
+                        timeout: { type: 'number' },
+                        retries: { type: 'integer' },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          }),
+      } as unknown as GenAiLib.CallableTool);
+
+      const tools = await discoverTools('test-server', {}, mockedClient);
+
+      expect(tools.length).toBe(1);
+      expect(vi.mocked(DiscoveredMCPTool).mock.calls[0][2]).toBe(
+        'toolWithDefs',
+      );
+      expect(consoleWarnSpy).not.toHaveBeenCalled();
+      consoleWarnSpy.mockRestore();
+    });
+
+    it('should discover tool with components/schemas structure', async () => {
+      const mockedClient = {} as unknown as ClientLib.Client;
+      const consoleWarnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => {});
+      vi.mocked(GenAiLib.mcpToTool).mockReturnValue({
+        tool: () =>
+          Promise.resolve({
+            functionDeclarations: [
+              {
+                name: 'apiTool',
+                parametersJsonSchema: {
+                  type: 'object',
+                  properties: {
+                    request: { $ref: '#/components/schemas/ApiRequest' },
+                  },
+                  components: {
+                    schemas: {
+                      ApiRequest: {
+                        type: 'object',
+                        properties: {
+                          endpoint: { type: 'string' },
+                          method: {
+                            type: 'string',
+                            enum: ['GET', 'POST', 'PUT', 'DELETE'],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          }),
+      } as unknown as GenAiLib.CallableTool);
+
+      const tools = await discoverTools('test-server', {}, mockedClient);
+
+      expect(tools.length).toBe(1);
+      expect(vi.mocked(DiscoveredMCPTool).mock.calls[0][2]).toBe('apiTool');
       expect(consoleWarnSpy).not.toHaveBeenCalled();
       consoleWarnSpy.mockRestore();
     });
@@ -865,6 +1054,445 @@ describe('mcp-client', () => {
         properties: {},
       };
       expect(hasValidTypes(schema)).toBe(true);
+    });
+
+    describe('$ref handling', () => {
+      it('should return true for a schema with definitions containing types', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            user: { $ref: '#/definitions/User' },
+          },
+          definitions: {
+            User: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                age: { type: 'number' },
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should return false for a schema with invalid reference', () => {
+        const schema = {
+          $ref: '#/definitions/User',
+        };
+        expect(hasValidTypes(schema)).toBe(false);
+      });
+
+      it('should return false for a schema with local $ref reference has no type', () => {
+        const schema = {
+          $ref: '#/definitions/User',
+          definitions: {
+            User: {
+              properties: {
+                name: {
+                  type: 'string',
+                },
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(false);
+      });
+
+      it('should return false for a schema with external $ref reference', () => {
+        const schema = {
+          $ref: 'https://example.com/schema.json#/definitions/User',
+        };
+        expect(hasValidTypes(schema)).toBe(false);
+      });
+
+      it('should return true for a schema with nested $ref in properties', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            user: { $ref: '#/definitions/User' },
+            address: { $ref: '#/definitions/Address' },
+          },
+          definitions: {
+            User: { type: 'object' },
+            Address: { type: 'object' },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should return true for a schema with $ref in array items', () => {
+        const schema = {
+          type: 'array',
+          items: { $ref: '#/definitions/User' },
+          definitions: {
+            User: { type: 'object' },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should return true for a schema with $ref in anyOf', () => {
+        const schema = {
+          anyOf: [
+            { $ref: '#/definitions/StringType' },
+            { $ref: '#/definitions/NumberType' },
+          ],
+          definitions: {
+            StringType: { type: 'string' },
+            NumberType: { type: 'number' },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should return true for a schema with $ref in allOf', () => {
+        const schema = {
+          allOf: [
+            { $ref: '#/definitions/BaseUser' },
+            { $ref: '#/definitions/ExtendedUser' },
+          ],
+          definitions: {
+            BaseUser: { type: 'object' },
+            ExtendedUser: { type: 'object' },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should return true for a schema with $ref in oneOf', () => {
+        const schema = {
+          oneOf: [
+            { $ref: '#/definitions/Admin' },
+            { $ref: '#/definitions/User' },
+          ],
+          definitions: {
+            Admin: { type: 'object' },
+            User: { type: 'object' },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should return true for a schema with definitions containing types', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            user: { $ref: '#/definitions/User' },
+          },
+          definitions: {
+            User: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                age: { type: 'number' },
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should return true for a schema with $defs containing types', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            user: { $ref: '#/$defs/User' },
+          },
+          $defs: {
+            User: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                age: { type: 'number' },
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should return true for a schema with components containing types', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            user: { $ref: '#/components/schemas/User' },
+          },
+          components: {
+            schemas: {
+              User: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  age: { type: 'number' },
+                },
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should return true for a complex schema with mixed $ref and inline types', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            user: { $ref: '#/definitions/User' },
+            tags: {
+              type: 'array',
+              items: { $ref: '#/definitions/Tag' },
+            },
+            metadata: {
+              type: 'object',
+              properties: {
+                created: { type: 'string' },
+                updated: { type: 'string' },
+              },
+            },
+          },
+          definitions: {
+            User: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                email: { type: 'string' },
+              },
+            },
+            Tag: {
+              type: 'string',
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should handle circular references without infinite recursion', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            user: { $ref: '#/definitions/User' },
+          },
+          definitions: {
+            User: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                friend: { $ref: '#/definitions/User' }, // circular reference
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should handle complex circular references', () => {
+        const schema = {
+          type: 'object',
+          properties: {
+            nodeA: { $ref: '#/definitions/NodeA' },
+          },
+          definitions: {
+            NodeA: {
+              type: 'object',
+              properties: {
+                value: { type: 'string' },
+                nodeB: { $ref: '#/definitions/NodeB' },
+              },
+            },
+            NodeB: {
+              type: 'object',
+              properties: {
+                value: { type: 'number' },
+                nodeA: { $ref: '#/definitions/NodeA' }, // circular reference back to NodeA
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should handle self-referencing schema', () => {
+        const schema = {
+          $ref: '#/definitions/Tree',
+          definitions: {
+            Tree: {
+              type: 'object',
+              properties: {
+                value: { type: 'string' },
+                children: {
+                  type: 'array',
+                  items: { $ref: '#/definitions/Tree' }, // self-reference
+                },
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+
+      it('should handle circular references in anyOf', () => {
+        const schema = {
+          anyOf: [
+            { $ref: '#/definitions/NodeA' },
+            { type: 'string' },
+          ],
+          definitions: {
+            NodeA: {
+              type: 'object',
+              properties: {
+                next: { $ref: '#/definitions/NodeA' }, // circular reference
+              },
+            },
+          },
+        };
+        expect(hasValidTypes(schema)).toBe(true);
+      });
+    });
+  });
+
+  describe('getRefDefinition', () => {
+    it('should resolve a simple reference path', () => {
+      const schema = {
+        definitions: {
+          User: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              age: { type: 'number' },
+            },
+          },
+        },
+      };
+      const result = getRefDefinition('#/definitions/User', schema);
+      expect(result).toEqual({
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          age: { type: 'number' },
+        },
+      });
+    });
+
+    it('should resolve a nested reference path', () => {
+      const schema = {
+        definitions: {
+          User: {
+            properties: {
+              profile: {
+                $ref: '#/definitions/Profile',
+              },
+            },
+          },
+          Profile: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+            },
+          },
+        },
+      };
+      const result = getRefDefinition(
+        '#/definitions/User/properties/profile',
+        schema,
+      );
+      expect(result).toEqual({
+        $ref: '#/definitions/Profile',
+      });
+    });
+
+    it('should return null for external reference path', () => {
+      const schema = {
+        definitions: {
+          User: {
+            type: 'object',
+          },
+        },
+      };
+      const result = getRefDefinition(
+        'https://example.com/profile#/definitions/User',
+        schema,
+      );
+      expect(result).toBeNull();
+    });
+
+    it('should return null for non-existent path', () => {
+      const schema = {
+        definitions: {
+          User: {
+            type: 'object',
+          },
+        },
+      };
+      const result = getRefDefinition('#/definitions/NonExistent', schema);
+      expect(result).toBeNull();
+    });
+
+    it('should return null for invalid path format', () => {
+      const schema = {
+        definitions: {
+          User: {
+            type: 'object',
+          },
+        },
+      };
+      const result = getRefDefinition('invalid/path', schema);
+      expect(result).toBeNull();
+    });
+
+    it('should handle empty root schema', () => {
+      const result = getRefDefinition('#/definitions/User', {});
+      expect(result).toBeNull();
+    });
+
+    it('should handle undefined root schema', () => {
+      const result = getRefDefinition('#/definitions/User', undefined);
+      expect(result).toBeNull();
+    });
+
+    it('should resolve reference in $defs', () => {
+      const schema = {
+        $defs: {
+          Config: {
+            type: 'object',
+            properties: {
+              timeout: { type: 'number' },
+            },
+          },
+        },
+      };
+      const result = getRefDefinition('#/$defs/Config', schema);
+      expect(result).toEqual({
+        type: 'object',
+        properties: {
+          timeout: { type: 'number' },
+        },
+      });
+    });
+
+    it('should resolve reference in components/schemas', () => {
+      const schema = {
+        components: {
+          schemas: {
+            ApiRequest: {
+              type: 'object',
+              properties: {
+                endpoint: { type: 'string' },
+              },
+            },
+          },
+        },
+      };
+      const result = getRefDefinition(
+        '#/components/schemas/ApiRequest',
+        schema,
+      );
+      expect(result).toEqual({
+        type: 'object',
+        properties: {
+          endpoint: { type: 'string' },
+        },
+      });
     });
   });
 });
