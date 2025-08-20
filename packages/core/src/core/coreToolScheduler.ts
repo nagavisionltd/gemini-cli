@@ -30,6 +30,7 @@ import {
   modifyWithEditor,
 } from '../tools/modifiable-tool.js';
 import * as Diff from 'diff';
+import { doesToolInvocationMatch } from '../utils/shell-utils.js';
 
 export type ValidatingToolCall = {
   status: 'validating';
@@ -598,6 +599,23 @@ export class CoreToolScheduler {
             );
             continue;
           }
+
+          const autoApprovedTools = this.config.getAutoApprovedTools() || [];
+          if (
+            doesToolInvocationMatch(
+              toolCall.tool,
+              invocation,
+              autoApprovedTools,
+            )
+          ) {
+            this.setToolCallOutcome(
+              reqInfo.callId,
+              ToolConfirmationOutcome.ProceedAlways,
+            );
+            this.setStatusInternal(reqInfo.callId, 'scheduled');
+            continue;
+          }
+
           if (this.config.getApprovalMode() === ApprovalMode.YOLO) {
             this.setToolCallOutcome(
               reqInfo.callId,

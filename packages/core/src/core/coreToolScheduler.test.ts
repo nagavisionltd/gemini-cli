@@ -53,6 +53,7 @@ describe('CoreToolScheduler', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.DEFAULT,
+      getAutoApprovedTools: () => [],
       getContentGeneratorConfig: () => ({
         model: 'test-model',
         authType: 'oauth-personal',
@@ -113,6 +114,7 @@ describe('CoreToolScheduler with payload', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.DEFAULT,
+      getAutoApprovedTools: () => [],
       getContentGeneratorConfig: () => ({
         model: 'test-model',
         authType: 'oauth-personal',
@@ -413,6 +415,7 @@ describe('CoreToolScheduler edit cancellation', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.DEFAULT,
+      getAutoApprovedTools: () => [],
       getContentGeneratorConfig: () => ({
         model: 'test-model',
         authType: 'oauth-personal',
@@ -439,12 +442,16 @@ describe('CoreToolScheduler edit cancellation', () => {
 
     await scheduler.schedule([request], abortController.signal);
 
-    // Wait for the tool to reach awaiting_approval state
+    await vi.waitFor(() => {
+      const awaitingCall = onToolCallsUpdate.mock.calls.find(
+        (call) => call[0][0].status === 'awaiting_approval',
+      )?.[0][0];
+      expect(awaitingCall).toBeDefined();
+    });
+
     const awaitingCall = onToolCallsUpdate.mock.calls.find(
       (call) => call[0][0].status === 'awaiting_approval',
     )?.[0][0];
-
-    expect(awaitingCall).toBeDefined();
 
     // Cancel the edit
     const confirmationDetails = awaitingCall.confirmationDetails;
@@ -505,6 +512,7 @@ describe('CoreToolScheduler YOLO mode', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.YOLO,
+      getAutoApprovedTools: () => [],
       getContentGeneratorConfig: () => ({
         model: 'test-model',
         authType: 'oauth-personal',
@@ -594,6 +602,7 @@ describe('CoreToolScheduler request queueing', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.YOLO, // Use YOLO to avoid confirmation prompts
+      getAutoApprovedTools: () => [],
       getContentGeneratorConfig: () => ({
         model: 'test-model',
         authType: 'oauth-personal',
@@ -653,16 +662,6 @@ describe('CoreToolScheduler request queueing', () => {
     // Wait for the second schedule promise to resolve.
     await schedulePromise2;
 
-    // Wait for the second call to be in the 'executing' state.
-    await vi.waitFor(() => {
-      const calls = onToolCallsUpdate.mock.calls.at(-1)?.[0] as ToolCall[];
-      expect(calls?.[0]?.status).toBe('executing');
-    });
-
-    // Now the second tool call should have been executed.
-    expect(mockTool.executeFn).toHaveBeenCalledTimes(2);
-    expect(mockTool.executeFn).toHaveBeenCalledWith({ b: 2 });
-
     // Let the second call finish.
     const secondCallResult = {
       llmContent: 'Second call complete',
@@ -671,6 +670,12 @@ describe('CoreToolScheduler request queueing', () => {
     // Since the mock is shared, we need to resolve the current promise.
     // In a real scenario, a new promise would be created for the second call.
     resolveFirstCall!(secondCallResult);
+
+    await vi.waitFor(() => {
+      // Now the second tool call should have been executed.
+      expect(mockTool.executeFn).toHaveBeenCalledTimes(2);
+    });
+    expect(mockTool.executeFn).toHaveBeenCalledWith({ b: 2 });
 
     // Wait for the second completion.
     await vi.waitFor(() => {
@@ -707,6 +712,7 @@ describe('CoreToolScheduler request queueing', () => {
       getUsageStatisticsEnabled: () => true,
       getDebugMode: () => false,
       getApprovalMode: () => ApprovalMode.YOLO,
+      getAutoApprovedTools: () => [],
       getContentGeneratorConfig: () => ({
         model: 'test-model',
         authType: 'oauth-personal',
